@@ -36,7 +36,9 @@ Tüm Colab oturumlarında ortak derleme zinciri [ölçtüm]: GNU `13.3.0` (`gcc`
 
 ## 2. Adım adım Google Colab kurulum notu
 
-VideoTurko'nun `scripts/kur.sh` betiği yerel makinede Python `.venv`, `--require-hashes` doğrulaması ve `DURUM.md` lisans onayını yönetir; aşağıda benim toplu Colab oturumlarında kullandığım yalın stock derleme + `aria2c` adımları yer almaktadır (kişisel yol veya defter bağlantısı yoktur, `<ROOT>` olarak `/content/vt` varsayılmıştır):
+VideoTurko'nun `scripts/kur.sh` betiği yerel makinede Python `.venv`, `--require-hashes` doğrulaması ve `DURUM.md` lisans onayını yönetir; aşağıda benim toplu Colab oturumlarında kullandığım yalın stock derleme + `aria2c` adımları yer almaktadır (kişisel yol veya defter bağlantısı yoktur, `<ROOT>` olarak `/content/vt` varsayılmıştır).
+
+> **Colab hücre kuralı:** Colab hücreleri varsayılan olarak Python çalıştırır; bu yüzden aşağıdaki her kabuk hücresi `%%bash` satırıyla başlar. Ayrıca her `%%bash` hücresi ayrı bir alt kabuk açtığından `ROOT=/content/vt` değişkeni kullanan her hücrenin başında yeniden tanımlanır.
 
 ### GPU seçimi
 
@@ -46,6 +48,8 @@ VideoTurko'nun `scripts/kur.sh` betiği yerel makinede Python `.venv`, `--requir
 ### Hücre 1 — Sistem paketleri
 
 ```bash
+%%bash
+set -euo pipefail
 apt-get update -qq
 apt-get install -y -qq cmake ninja-build aria2 ffmpeg git
 ```
@@ -55,7 +59,10 @@ apt-get install -y -qq cmake ninja-build aria2 ffmpeg git
 GPU mimarisini (`80` A100 için, `89` L4 için) vererek yalnız `sd-cli` hedefini derledim (RAM başına 4 GB kuralıyla `-j 6`):
 
 ```bash
+%%bash
+set -euo pipefail
 ROOT=/content/vt
+mkdir -p "$ROOT"
 git clone --no-checkout https://github.com/leejet/stable-diffusion.cpp "$ROOT/src/stable-diffusion.cpp"
 git -C "$ROOT/src/stable-diffusion.cpp" checkout --quiet 532d2c1
 git -C "$ROOT/src/stable-diffusion.cpp" submodule update --init --recursive --depth 1
@@ -70,15 +77,51 @@ cmake -S "$ROOT/src/stable-diffusion.cpp" -B "$ROOT/build" -G Ninja \
 cmake --build "$ROOT/build" --target sd-cli -j 6
 ```
 
-### Hücre 3 — Modelleri `aria2c` ile indirme
+### Hücre 3 — Modelleri `aria2c` ile indirme ve SHA256 doğrulama
 
-`scripts/modeller.json` içinde tanımlı 4 MiniMax H3 dosyası (`minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf`, `qwen3vl_32b_minimax_h3-Q4_K_M.gguf`, `minimax_h3_sol_vae_fp16.safetensors`, `minimax_h3_audio_vae_fp32.safetensors` — toplam ~`29,31 GiB`) `aria2c -x 8 -s 8 -k 4M -c` ile `$ROOT/models` dizinine indirilir (`~96–103 sn`). Model dosyaları MiniMax H3 Community License kapsamındadır; indirmeden önce [LISANS_KABUL.txt](LISANS_KABUL.txt) okunup onaylanmalıdır.
+Model dosyaları MiniMax H3 Community License kapsamındadır; indirmeden önce [LISANS_KABUL.txt](LISANS_KABUL.txt) (ve genel kurulum adımları için [KURULUM.md](KURULUM.md)) okunup onaylanmalıdır. Önceki hücre yalnız motoru klonladığı için aşağıda VideoTurko manifesti ([`scripts/modeller.json`](../scripts/modeller.json)) çekilir; tanımlı 4 MiniMax H3 dosyası (`minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf`, `qwen3vl_32b_minimax_h3-Q4_K_M.gguf`, `minimax_h3_sol_vae_fp16.safetensors`, `minimax_h3_audio_vae_fp32.safetensors` — toplam ~`29,31 GiB`) `aria2c -x 8 -s 8 -k 4M -c` ile `$ROOT/models` dizinine indirilir (`~96–103 sn`) ve her dosya SHA256 ile doğrulanır [okudum: `scripts/modeller.json`]:
+
+```bash
+%%bash
+set -euo pipefail
+ROOT=/content/vt
+mkdir -p "$ROOT/models"
+if [ ! -f "$ROOT/repo/scripts/modeller.json" ]; then
+  git clone --depth 1 https://github.com/alexturkey/VideoTurko.git "$ROOT/repo"
+fi
+
+python3 - "$ROOT" <<'PY'
+import hashlib, json, pathlib, subprocess, sys
+
+root = pathlib.Path(sys.argv[1])
+manifest = json.loads((root / "repo" / "scripts" / "modeller.json").read_text(encoding="utf-8"))
+models_dir = root / "models"
+
+for item in manifest["dosyalar"]:
+    dest = models_dir / item["hedef"]
+    subprocess.run(
+        ["aria2c", "-x", "8", "-s", "8", "-k", "4M", "-c", "-d", str(models_dir), "-o", item["hedef"], item["url"]],
+        check=True,
+    )
+    h = hashlib.sha256()
+    with dest.open("rb") as f:
+        for chunk in iter(lambda: f.read(2 * 1024 * 1024), b""):
+            h.update(chunk)
+    got = h.hexdigest()
+    if got != item["sha256"]:
+        raise SystemExit(f"SHA256 eslesmedi ({item['hedef']}): beklenen {item['sha256']}, alinan {got}")
+    print(f"OK: {item['hedef']} ({got})")
+PY
+```
 
 ### Hücre 4 — Üretim komutu (`sd-cli`)
 
-A100 (`40 GB` ve `80 GB`) koşularında kullanılan şablon:
+A100 (`40 GB` ve `80 GB`) koşularında kullanılan şablon (bu hücreyi çalıştırmadan önce kendi `prompt.txt` ve `init.png` dosyalarınızı `$ROOT` altına koyun):
 
 ```bash
+%%bash
+set -euo pipefail
+ROOT=/content/vt
 "$ROOT/build/bin/sd-cli" -M vid_gen \
   --diffusion-model "$ROOT/models/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf" \
   --llm "$ROOT/models/qwen3vl_32b_minimax_h3-Q4_K_M.gguf" \
@@ -93,9 +136,10 @@ A100 (`40 GB` ve `80 GB`) koşularında kullanılan şablon:
   -v -o "$ROOT/out.avi"
 ```
 
-İlk+son kare (`832x480`, `73` kare) modunda yukarıdaki `-W 832 -H 480 --video-frames 73` yanında `--end-img "$ROOT/end.png"` eklendi. `NVIDIA L4` üzerinde ise yukarıdakilere ek olarak şu bayraklar eklendi:
+- **İlk+son kare (`832x480`, `73` kare) modu:** Hücre 4 içinde `-W 832 -H 480 --video-frames 73` kullanılıp `--end-img "$ROOT/end.png"` eklendi.
+- **`NVIDIA L4` (`23034 MiB`) için ek bayraklar:** Ayrı bir hücre değildir; yukarıdaki Hücre 4 `sd-cli` komutunun sonuna (`-v -o "$ROOT/out.avi"` öncesine) eklenir:
 
-```bash
+```text
 --backend te=cpu --max-vram 18 --model-args minimax_h3_attn_chunk_budget=0.03
 ```
 
