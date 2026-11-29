@@ -111,3 +111,27 @@ Patches 0021, 0023 and 0024 (`docs/YAMALAR.md`), all off by default. Same qualit
 - 832x480 at 158 frames does not fit with the shipped patches: it dies at the step-2 gate (need 2475.5 MB, available 2195.3 MB, about 280 MB short). The one 158-frame result that passed used an extra patch that is not shipped and was not accepted. 175 frames was only gate-read (about 275 MB short at the first block, no full run). Not offered; the profile is 141 frames only.
 - Byte checks: with the flags on, 56 / 209 / 243 frames at 640x384 and 832x480 x 124 are byte-identical to the flag-off result; the 260-frame decode is repeatable (two runs, same video) but has no flag-off reference. At 832x480 x 141 and 896x512 x 124 the flag-off run does not fit, so a direct comparison is impossible.
 - The `uret.ps1 -Profil` wiring and the engine zip were checked by dry run and an install test; no new GPU run was made for them.
+
+## 11. Vertical 384x640 on a 4 GB card (OUR MEASUREMENT, RTX 2050 4 GB, 2026-11-29)
+
+`uret.ps1 -W 384 -H 640` (the `-W` / `-H` parameters are in the shipped script), same quality
+settings (6 steps, cfg 1, tile-less VAE), seed 42, `Q4_K_M` models, `sm_86` engine zip
+`b521a8c2…`. The question was whether vertical output needs `GGML_CUDA_CUBLAS_COMPUTE_TYPE=f32`
+as in the RTX 4070 Ti run in §8 (384x640 x 141, black/NaN without f32).
+
+| Run | Size | Frames | Stages | Stage 1 (DiT) | Stage 2 (VAE) | Total | VRAM peak (whole card) | Gate |
+|---|---|---|---|---|---|---|---|---|
+| T2V, f32 **not** set | 384x640 | 124 | 1 and 2 | ~394 s | 44.4 s | **468 s** | **3661 / 4096 MiB** (435 MiB free) | GECTI; `384x640x124x3` frames verified by `ffprobe`, audio stream present |
+
+- Vertical T2V works on this card **without** f32. Why the 4070 Ti run went black while this one did
+  not is not established: [guess] fewer frames (124 vs 141), a different DiT quantisation (`Q4_K_M`),
+  or the 4 GB path (`--offload-to-cpu`, `te=cpu`). None of the three was isolated.
+- Frames must stay on the 17k+5 grid: 124 = 5.17 s. At 24 fps an 8 s vertical scene is about 12 min,
+  so a 24-scene vertical film is roughly 4.5-5 h of engine time.
+- Pixel count is unchanged (384x640 = 640x384 = 245,760); upscaling to 720x1280 is 1.875x against
+  2.0x for 1280x720, so a vertical deliverable is not softer than the horizontal one. Composition is
+  genuinely vertical, not a crop (see the same-run contact sheet, kept locally).
+- Side result from the same machine: a 24-scene, 3:19 film at 640x384 x 192 lost the entire stage 2
+  with the default `SD_VAE_VRAM_MARGIN_MB=256` and finished all 24 clips in 27 min at margin 64.
+  Set the margin before a series run (`VT_VAE_MARGIN_MB=64`), otherwise stage 1 is paid twice.
+- Full report, command and repeat recipe: `docs/DIKEY_384x640_RTX2050.md`.
