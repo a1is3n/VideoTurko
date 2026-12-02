@@ -1,0 +1,9 @@
+# kur.sh yedek yolu (python3-venv yoksa): virtualenv + bagimliliklari, surum + sha256 sabit (--require-hashes).
+# Yalniz `python3 -m venv` basarisiz olursa kullanilir; $ROOT/.onbellek/virtualenv altina kurulur. Saf Python (py3-none-any) tekeri; her Python 3.10-3.13'te ayni baytlar.
+# Uretim: Ubuntu 24.04 Docker, `pip download virtualenv` 2026-12-02 (PR #42 @behisob bildirimi uzerine, ayrinti docs/SIK_HATALAR.md).
+virtualenv==21.15.14 --hash=sha256:816503d7826a2269abc03f7f0dd48ffd3b63db1958a7a3cbeea5a70dd7fe0ff1
+distlib==0.4.4 --hash=sha256:cf09d55b1e85a89576b036aeb71550bfd68320f3f21761ca329eadadad918638
+filelock==4.3.2 --hash=sha256:02a8801bc6b2a80921bf3d7895c63084d53bae2a3c86783adce5ae2b89a1825b
+packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+platformdirs==4.14.9 --hash=sha256:d0d3a23e7ff282cfa94b77f5a22b81030dcb68ba0430f90c74f4bd8d090782ea
+python-discovery==1.9.9 --hash=sha256:a69460fe821973cbe7586c6ddb6ccf2261debf2c05691b82c5c31a847615c309
