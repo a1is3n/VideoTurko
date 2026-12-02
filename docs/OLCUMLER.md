@@ -112,7 +112,7 @@ Patches 0021, 0023 and 0024 (`docs/YAMALAR.md`), all off by default. Same qualit
 - Byte checks: with the flags on, 56 / 209 / 243 frames at 640x384 and 832x480 x 124 are byte-identical to the flag-off result; the 260-frame decode is repeatable (two runs, same video) but has no flag-off reference. At 832x480 x 141 and 896x512 x 124 the flag-off run does not fit, so a direct comparison is impossible.
 - The `uret.ps1 -Profil` wiring and the engine zip were checked by dry run and an install test; no new GPU run was made for them.
 
-## 11. Vertical 384x640 on a 4 GB card (OUR MEASUREMENT, RTX 2050 4 GB, 2026-11-29)
+## 11. Vertical 384x640 on a 4 GB card (external report, PR #43, NOT our measurement; RTX 2050 4 GB, 2026-11-29)
 
 `uret.ps1 -W 384 -H 640` (the `-W` / `-H` parameters are in the shipped script), same quality
 settings (6 steps, cfg 1, tile-less VAE), seed 42, `Q4_K_M` models, `sm_86` engine zip
@@ -121,17 +121,23 @@ as in the RTX 4070 Ti run in §8 (384x640 x 141, black/NaN without f32).
 
 | Run | Size | Frames | Stages | Stage 1 (DiT) | Stage 2 (VAE) | Total | VRAM peak (whole card) | Gate |
 |---|---|---|---|---|---|---|---|---|
-| T2V, f32 **not** set | 384x640 | 124 | 1 and 2 | ~394 s | 44.4 s | **468 s** | **3661 / 4096 MiB** (435 MiB free) | GECTI; `384x640x124x3` frames verified by `ffprobe`, audio stream present |
+| T2V, f32 not set by the contributor (the shipped `uret.ps1` adds it itself, see below) | 384x640 | 124 | 1 and 2 | ~394 s | 44.4 s | **468 s** | **3661 / 4096 MiB** (435 MiB free) | the contributor reports GECTI; `384x640x124x3` frames verified by `ffprobe`, audio stream present [user-reported, PR #43] |
 
-- Vertical T2V works on this card **without** f32. Why the 4070 Ti run went black while this one did
-  not is not established: [guess] fewer frames (124 vs 141), a different DiT quantisation (`Q4_K_M`),
+- Vertical T2V ran on this card [user-reported, PR #43; the maintainers did not repeat it]. Whether it needs
+  f32 is **not** answered by this run: the contributor did not pass `GGML_CUDA_CUBLAS_COMPUTE_TYPE`, but the
+  shipped `uret.ps1` adds f32 itself on compute capability >= 7.0 (a dry run for cc 8.6 / 4096 MiB printed
+  `f32=True` for both stages [measured, maintainers, 2026-12-02]), so the run probably had it [guess]. Why
+  the 4070 Ti run went black while this one did not is not established: [guess] fewer frames (124 vs 141), a different DiT quantisation (`Q4_K_M`),
   or the 4 GB path (`--offload-to-cpu`, `te=cpu`). None of the three was isolated.
 - Frames must stay on the 17k+5 grid: 124 = 5.17 s. At 24 fps an 8 s vertical scene is about 12 min,
-  so a 24-scene vertical film is roughly 4.5-5 h of engine time.
-- Pixel count is unchanged (384x640 = 640x384 = 245,760); upscaling to 720x1280 is 1.875x against
-  2.0x for 1280x720, so a vertical deliverable is not softer than the horizontal one. Composition is
+  so a 24-scene vertical film is roughly 4.5-5 h of engine time [guess: linear scaling from the horizontal 192-frame run].
+- Pixel count is unchanged (384x640 = 640x384 = 245,760); upscaling to 720x1280 is 1.875x in width and
+  2.0x in height, and 1280x720 is the same pair the other way round, so no difference in softness is expected [calculated]. Composition is
   genuinely vertical, not a crop (see the same-run contact sheet, kept locally).
 - Side result from the same machine: a 24-scene, 3:19 film at 640x384 x 192 lost the entire stage 2
-  with the default `SD_VAE_VRAM_MARGIN_MB=256` and finished all 24 clips in 27 min at margin 64.
-  Set the margin before a series run (`VT_VAE_MARGIN_MB=64`), otherwise stage 1 is paid twice.
+  with the default `SD_VAE_VRAM_MARGIN_MB=256` and finished all 24 clips in 27 min at margin 64 [user-reported, PR #43].
+  The contributor ran stage 2 by hand with that engine variable; `uret.ps1` fixes it at 256 for stage 2 (script line 237)
+  and does not take it from the environment (a dry run with 64 in the environment still printed 256 [measured]), so this
+  lesson cannot be applied through `uret.ps1` today. Stage 1 latents stay on disk (`SD_VIDEO_LATENT_LOAD`), so a failed
+  stage 2 does not require repeating stage 1.
 - Full report, command and repeat recipe: `docs/DIKEY_384x640_RTX2050.md`.
