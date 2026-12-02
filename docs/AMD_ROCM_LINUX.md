@@ -47,9 +47,16 @@ sd-cli -M vid_gen \
   --rng cpu --seed 42 -t 8 --flash-attn off -o out.avi
 ```
 
-With 48 GB, `--offload-to-cpu`, `--mmap` and `--backend te=cpu` are not needed up to about 89 frames; the
-weights and the text encoder stay on the card. [user-reported] The `AMD_ROCM.md` Windows recipe (budget 0.03,
-offload, `te=cpu`) runs on this card too and gives the same output, only slower.
+With 48 GB, `--offload-to-cpu`, `--mmap` and `--backend te=cpu` are not needed up to about 89 frames. [user-reported]
+The `AMD_ROCM.md` Windows recipe (budget 0.03, offload, `te=cpu`) runs on this card too and gives the same output,
+only slower.
+
+Where the weights live: the engine's load log reports `total params memory size = 30040.19MB (VRAM 0.00MB, RAM 30040.19MB)`,
+with the text encoder (17,375.93 MB), the diffusion model (8,643.76 MB) and the VAE (4,020.50 MB) all in system RAM.
+So the card does not hold the weights; VRAM holds the working set of the stage that is running plus its compute buffers,
+which is where the roughly 15 GB peak below comes from, and the system RAM has to hold about 30 GB of weights (the
+instance quota here was 55 GB). [user-reported, PR #38, log line from the contributor's comment of 2026-11-28; the
+sum and the RAM remark are ours]
 
 ## Runs
 
@@ -65,6 +72,8 @@ offload, `te=cpu`) runs on this card too and gives the same output, only slower.
 | 480 | 20.0 s | 888 s (budget 0.3, offload) | 22 GB | **black** |
 
 The 65-frame time is the contributor's `generate_video` figure; the PR text gave 49 s for the same run without saying which kind of time, so that number is not used.
+
+The `budget` figures in the table are the engine's attention chunk budget in GiB, as the engine logged it for each run (`MiniMax-H3 attention chunk budget`, `0` disables grouping); the contributor's logs show 0.03, 0.05, 0.3 and 2 GiB. They are per-run values, not a recipe setting, so do not copy 0.3 as a rule. [user-reported, PR #38, contributor's comment of 2026-11-28]
 
 Every "black" file is a full-length, correctly muxed AVI with audio; only the picture is uniformly black.
 The same seed and prompt at 89 frames is fine, so it is a threshold, not a random failure. It is **not VRAM**
@@ -97,6 +106,7 @@ are cuts, not continuous motion: every segment is a new take.
 
 Radeon PRO W7900D 48 GB (gfx1100, ROCm 7.2.4, Linux) üzerinde VideoTurko 89 kareye kadar çalışıyor: stok sd.cpp
 `-DSD_HIPBLAS=ON -DAMDGPU_TARGETS=gfx1100` ile derlenir, yamalar da uygulanır (iki HIP makrosu eklenerek),
-modeller 31,5 GB. **89 kareye kadar çıktı doğru** (33 kare 52 sn, 89 kare ~70 sn, VRAM ~15 GB); **121 kare ve
+modeller 31,5 GB; motorun yükleme günlüğüne göre ağırlıkların hepsi (yaklaşık 30 GB) sistem RAM'inde durur, VRAM yalnız
+çalışan aşamayı tutar [kullanıcı bildirdi, PR #38]. **89 kareye kadar çıktı doğru** (33 kare 52 sn, 89 kare ~70 sn, VRAM ~15 GB); **121 kare ve
 üstü simsiyah** çıkıyor — VRAM yetersizliği değil [tahmin], yamasız derlemede de aynı. `--init-img` (görselden devam)
 segfault veriyor. 20 saniyelik klip, 89 karelik parçalar üretilip ffmpeg ile birleştirilerek ~8 dakikada alındı.
