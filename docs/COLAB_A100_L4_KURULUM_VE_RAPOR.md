@@ -1,19 +1,23 @@
 # Google Colab (A100 40 GB, A100 80 GB ve L4) kurulum notu ve topluluk deneyleri (TR)
 
-> **Topluluk bildirimi.** Bakımcılar bu Colab koşularını tekrar etmedi; aşağıdakiler tek bir katkıcının Google Colab üzerinde toplu video üretiminde aldığı kayıtlardan derlendi. Tüm koşular VideoTurko'nun varsayılan **`scripts/kur.sh` / `scripts/uret.sh` hattıyla değil**, doğrudan stock `leejet/stable-diffusion.cpp` (`532d2c1`) ikilisine `sd-cli` çağrısıyla yapıldı; bu nedenle **ana kart tablosuna girmez**, [docs/KART_PROFILLERI.md](KART_PROFILLERI.md#topluluk-deneyleri--community-experiments) altındaki **Topluluk deneyleri** bölümünde yer alır.
+> **Topluluk bildirimi.** Bakımcılar bu Colab koşularını tekrar etmedi; aşağıdakiler tek bir katkıcının Google Colab üzerinde toplu video üretiminde aldığı kayıtlardan derlendi. Tüm koşular VideoTurko'nun varsayılan **`scripts/kur.sh` / `scripts/uret.sh` hattıyla değil**, doğrudan stock `leejet/stable-diffusion.cpp` (`532d2c1`) ikilisine `sd-cli` çağrısıyla yapıldı; bu nedenle **ana kart tablosuna girmez**, [docs/KART_PROFILLERI.md](KART_PROFILLERI.md#community-experiments--topluluk-deneyleri) altındaki **Topluluk deneyleri** bölümünde yer alır.
 
-Aşağıdaki tüm ölçümler üretim günlüklerinden **`[ölçtüm]`**, depo/sürüm bilgileri dosya ve çıkış kayıtlarından **`[okudum]`** etiketlidir. Günlüklerde **kaydedilmeyen** ortam alanları aşağıda açıkça belirtilmiştir; tahmin yazılmamıştır.
+> **Bakımcı notu (PR #41, 2026-12-02).** Katkıcı @rtahsin; bu belgedeki tüm sayı ve beyanlar katkıcıya aittir, biz ölçmedik, bakımcılar tekrar etmedi. Katkıcının kendi ölçüm/okuma etiketleri `[kullanıcı bildirdi, PR #41]` olarak yazıldı. Bu belge VideoTurko'nun desteklenen bir profili değildir; kalite sabitleri (6 adım, cfg 1, karosuz VAE) bu koşularda değişmedi.
+> **EN summary:** a community report from one contributor (@rtahsin) on Google Colab (Linux): A100 40 GB, A100 80 GB and L4, stock `stable-diffusion.cpp` `532d2c1` built with `sd-cli` and run directly (not through `kur.sh` / `uret.sh`), 276 clips at `640x384x141` (`--init-img`) and `832x480x73` (`--init-img --end-img`). Everything below is `[user-reported, PR #41]`; the maintainers did not repeat it. The L4 needed `--backend te=cpu`; whether that is required is not tested. The engine memory buffer for L4 at `640x384x141` (1911.17 MB, against 17172.11 MB on the A100 for the same profile) is not explained. Not a supported VideoTurko profile; it does not enter the main card table.
+
+
+Aşağıdaki ölçümler katkıcının üretim günlüklerinden, depo/sürüm bilgileri dosya ve çıkış kayıtlarından alınmıştır (katkıcının beyanı). Günlüklerde **kaydedilmeyen** ortam alanları aşağıda açıkça belirtilmiştir; tahmin yazılmamıştır.
 
 ---
 
 ## Koşu kapsamı ve varsayılandan farklar
 
 - **Motor [okudum]:** Stock `leejet/stable-diffusion.cpp` commit `532d2c1` (bu repodan yama yok; VideoTurko yamaları uygulanmadı).
-- **Kalite kapısı [ölçtüm]:** VideoTurko'nun kendi kapısı (`scripts/uretim_kapi.sh` / `dikis_denetim.py`) çalıştırılmadı. Bunun yerine her klip sonrasında beklenen kare sayısını, ses kanalını (`has_audio`), parçalı VAE olmamasını (`no_tiling`) ve kendi özel doku/optik akış eşiğini (`orta_akis >= 0.05`) denetleyen bir Python kontrolü kullanıldı; bu nedenle kalite değerleri ana tablodaki `dikis_denetim` sonuçlarıyla doğrudan karşılaştırılamaz.
+- **Kalite kapısı [ölçtüm]:** VideoTurko'nun kendi kapısı (`scripts/uretim_kapi.ps1`, Windows, ve `scripts/dikis_denetim.py`; `uretim_kapi.sh` diye bir betik yoktur, Linux karşılığı yok) çalıştırılmadı. Bunun yerine her klip sonrasında beklenen kare sayısını, ses kanalını (`has_audio`), parçalı VAE olmamasını (`no_tiling`) ve kendi özel doku/optik akış eşiğini (`orta_akis >= 0.05`) denetleyen bir Python kontrolü kullanıldı; bu nedenle kalite değerleri ana tablodaki `dikis_denetim` sonuçlarıyla doğrudan karşılaştırılamaz.
 - **Varsayılandan değişen üretim parametreleri (`Neyi değiştirdim`) [ölçtüm]:**
   - VideoTurko'nun varsayılan `640x384` `209` kare (`8,7 sn`) metinden-videoya (`scripts/uret.sh` + `docs/ornek_istem_R0.txt`) koşusu yapılmadı.
   - Yerine iki toplu profil koşuldu: (1) `640x384`, `141` kare (`5,875 sn`, `24 fps`) + `--init-img`, (2) `832x480`, `73` kare (`3,04 sn`, `24 fps`) + `--init-img` + `--end-img`.
-  - Her iki profilde kendi istemleri, `--sigmas hyperflow-h3-flash-6` ve `--flash-attn on` kullanıldı (`6` adım, `cfg-scale 1.0`, `euler`, `--rng cpu`, `--offload-to-cpu`, `--mmap`, `24 fps`, tohum klip sırasına göre değiştirildi, parçalı VAE kapalı).
+  - Her iki profilde kendi istemleri, `--sigmas hyperflow-h3-flash-6` ve `--flash-attn on` kullanıldı (`6` adım, `cfg-scale 1.0`, `euler`, `--rng cpu`, `--offload-to-cpu`, `--mmap`, `24 fps`, tohum klip sırasına göre değiştirildi, parçalı VAE kapalı; not: Hücre 4 şablonunda `--seed 42` sabit yazılıdır, şablon koşulan tohumları göstermez).
   - `NVIDIA L4` (`23034 MiB`) üzerinde toplam ağırlık sığmadığı için ek olarak `--backend te=cpu --max-vram 18 --model-args minimax_h3_attn_chunk_budget=0.03` bayrakları verildi.
 
 ---
@@ -43,7 +47,7 @@ VideoTurko'nun `scripts/kur.sh` betiği yerel makinede Python `.venv`, `--requir
 ### GPU seçimi
 
 - **A100 40 GB veya A100 80 GB (High-RAM):** Metin kodlayıcı dahil tüm aşamalar GPU üzerinde çalışır; `te=cpu` gerekmez.
-- **L4 24 GB (`23034 MiB`):** Maliyet/kota için uygun ancak `--backend te=cpu` olmadan toplam `30040,19 MB` ağırlık bellek bütçesini aşar; metin kodlama CPU'ya taşınır.
+- **L4 24 GB (`23034 MiB`):** Maliyet/kota için uygun ancak `--backend te=cpu` olmadan toplam `30040,19 MB` ağırlık bellek bütçesini aşar; metin kodlama CPU'ya taşınır [tahmin: L4'te `te=cpu` olmadan koşu denenmedi; "aşar" ölçüm değil, çıkarımdır].
 
 ### Hücre 1 — Sistem paketleri
 
@@ -79,7 +83,9 @@ cmake --build "$ROOT/build" --target sd-cli -j 6
 
 ### Hücre 3 — Modelleri `aria2c` ile indirme ve SHA256 doğrulama
 
-Model dosyaları MiniMax H3 Community License kapsamındadır; indirmeden önce [LISANS_KABUL.txt](LISANS_KABUL.txt) (ve genel kurulum adımları için [KURULUM.md](KURULUM.md)) okunup onaylanmalıdır. Önceki hücre yalnız motoru klonladığı için aşağıda VideoTurko manifesti ([`scripts/modeller.json`](../scripts/modeller.json)) çekilir; tanımlı 4 MiniMax H3 dosyası (`minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf`, `qwen3vl_32b_minimax_h3-Q4_K_M.gguf`, `minimax_h3_sol_vae_fp16.safetensors`, `minimax_h3_audio_vae_fp32.safetensors` — toplam ~`29,31 GiB`) `aria2c -x 8 -s 8 -k 4M -c` ile `$ROOT/models` dizinine indirilir (`~96–103 sn`) ve her dosya SHA256 ile doğrulanır [okudum: `scripts/modeller.json`]:
+**Bölge ve lisans:** MiniMax H3 Community License bölge sınırı koyar (AB, Birleşik Krallık, Güney Kore ve ABD hariç; çıktılar dahil, ayrıntı `LISANS_KABUL.txt` satır 7). Bu hücre `kur.sh` gibi lisansı sormaz; lisansı kabul etmek insanın kararıdır, otomasyon ya da ajan adına verilmez, bölge sınırı sizin için geçerliyse bu hücreyi çalıştırmayın.
+
+Model dosyaları MiniMax H3 Community License kapsamındadır; indirmeden önce [LISANS_KABUL.txt](LISANS_KABUL.txt) (ve genel kurulum adımları için [KURULUM.md](KURULUM.md)) okunup onaylanmalıdır. `--branch v0.1.4` etiketi bilerek sabitlenmiştir: model adreslerinin commit'e bağlı olduğu `modeller.json` bu etikette var, `main` ise hareketli bir adrestir. Önceki hücre yalnız motoru klonladığı için aşağıda VideoTurko manifesti ([`scripts/modeller.json`](../scripts/modeller.json)) çekilir; tanımlı 4 MiniMax H3 dosyası (`minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf`, `qwen3vl_32b_minimax_h3-Q4_K_M.gguf`, `minimax_h3_sol_vae_fp16.safetensors`, `minimax_h3_audio_vae_fp32.safetensors` — toplam ~`29,31 GiB`) `aria2c -x 8 -s 8 -k 4M -c` ile `$ROOT/models` dizinine indirilir (`~96–103 sn`) ve her dosya SHA256 ile doğrulanır [okudum: `scripts/modeller.json`]:
 
 ```bash
 %%bash
@@ -87,7 +93,7 @@ set -euo pipefail
 ROOT=/content/vt
 mkdir -p "$ROOT/models"
 if [ ! -f "$ROOT/repo/scripts/modeller.json" ]; then
-  git clone --depth 1 https://github.com/alexturkey/VideoTurko.git "$ROOT/repo"
+  git clone --depth 1 --branch v0.1.4 https://github.com/alexturkey/VideoTurko.git "$ROOT/repo"
 fi
 
 python3 - "$ROOT" <<'PY'
@@ -194,11 +200,11 @@ Tüm koşularda başlangıç parametre yükü: `total params memory size = 30040
 | `NVIDIA L4` (`te=cpu`) | `640x384x141` | `8643,81 MB` (DiT; `qwen3vl` CPU'da) | CPU'da | `2863,40–3064,81 MB` | `1911,17 MB` | `118,82 MB` |
 | `NVIDIA L4` (`te=cpu`) | `832x480x73` | `8643,81 MB` (DiT; `qwen3vl` CPU'da) | CPU'da | `2504,90–3321,30 MB` | `14607,34 MB` | `61,80 MB` |
 
-*(Not: `NVIDIA L4` üzerinde `832x480x73` ile `sol_h3_vae` tamponu `14607,34 MB`, `640x384x141` ile `1911,17 MB` ölçüldü; buna rağmen her iki L4 profili de `22563 MiB` CUDA bütçesinde OOM olmadan tamamlandı.)*
+*(Not: `NVIDIA L4` üzerinde `832x480x73` ile `sol_h3_vae` tamponu `14607,34 MB`, `640x384x141` ile `1911,17 MB` ölçüldü; buna rağmen her iki L4 profili de `22563 MiB` CUDA bütçesinde OOM olmadan tamamlandı. L4'te `640x384x141` tamponunun A100'deki aynı profilin (`17172,11 MB`) yaklaşık onda biri olmasının nedeni belgede yok ve doğrulanmadı.)*
 
 ### İsteğe bağlı VideoTurko dışı son işlem (4x büyütme) [ölçtüm]
 
-Üretilen kliplerin VideoTurko dışında `RealESRGAN_x4plus.pth` + `spandrel` ile 4 kat büyütülmesi de aynı oturumlarda ölçüldü (bu araçlar VideoTurko parçası değildir):
+Üretilen kliplerin VideoTurko dışında `RealESRGAN_x4plus.pth` + `spandrel` ile 4 kat büyütülmesi de aynı oturumlarda ölçüldü (bu araçlar VideoTurko parçası değildir). **Uyarı:** `RealESRGAN_x4plus.pth` pickle tabanlı bir ağırlık dosyasıdır; kaynağı ve sha256'sı bu belgede yoktur, bakımcılar denetlemedi. Yalnız güvendiğiniz kaynaktan ve kendi sorumluluğunuzda indirin; ajanlar bunu kendiliğinden indirmez:
 - `A100 40 GB`: `640x384x141` medyan `83,44 sn` (`79,95–86,82`), `832x480x73` medyan `68,23 sn` (`67,19–68,69`).
 - `A100 80 GB`: `640x384x141` medyan `80,89 sn` (`79,25–82,62`), `832x480x73` medyan `66,75 sn` (`66,59–66,88`).
 - `NVIDIA L4`: `640x384x141` medyan `163,11 sn` (`159,37–167,05`), `832x480x73` medyan `141,94 sn` (`139,40–145,68`).
@@ -208,5 +214,5 @@ Tüm koşularda başlangıç parametre yükü: `total params memory size = 30040
 ## 6. Üçüncü taraf bileşenler ve lisanslar
 
 - `leejet/stable-diffusion.cpp` (`532d2c1`): MIT [okudum].
-- `scripts/modeller.json` içindeki dört MiniMax H3 modeli: MiniMax H3 Community License; indirme ve kullanım onayı katkıcının kendi kurulumunda verilmiştir [okudum].
-- İsteğe bağlı büyütme adımında kullanılan `spandrel` (MIT) ve `RealESRGAN_x4plus` ağırlığı (BSD-3-Clause) VideoTurko'ya dahil değildir.
+- `scripts/modeller.json` içindeki dört MiniMax H3 modeli: MiniMax H3 Community License; indirme ve kullanım onayı katkıcının kendi kurulumunda verilmiştir [kullanıcı bildirdi, PR #41].
+- İsteğe bağlı büyütme adımında kullanılan `spandrel` (MIT; sürüm belgede sabitlenmemiş, bakımcı denetiminde PyPI'daki güncel sürüm 0.4.2 idi) ve `RealESRGAN_x4plus` ağırlığı (BSD-3-Clause) VideoTurko'ya dahil değildir.
