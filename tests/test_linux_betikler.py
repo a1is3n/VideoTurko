@@ -34,7 +34,7 @@ def bul_bash():
 
 BASH = bul_bash()
 PS = shutil.which("powershell") or shutil.which("pwsh")
-ORTAM_TEMIZ = ("VT_ROOT", "VT_ENGINE_BIN", "VT_MODEL_DIR", "VT_PYTHON", "VT_GPU_CC", "VT_GPU_VRAM", "VT_MAX_KARE", "VT_MAX_JETON",
+ORTAM_TEMIZ = ("VT_ROOT", "VT_ENGINE_BIN", "VT_MODEL_DIR", "VT_PYTHON", "VT_GPU_CC", "VT_GPU_VRAM", "VT_MAX_KARE", "VT_MAX_INIT_KARE", "VT_MAX_JETON",
                "VT_ATTN_BUDGET", "VT_CHUNK_MB", "VT_MARGIN_MB", "VT_ATTN", "VT_CHUNK", "GGML_CUDA_CUBLAS_COMPUTE_TYPE", "VT_CUDA_ARCH", "VT_BUILD_JOBS")
 
 
@@ -265,6 +265,33 @@ class UretKuru(unittest.TestCase):
         kod, c = self.kos("--kare", "5", "--kuru")
         self.assertEqual(kod, 0, c)
         self.assertIn("jeton=480 ", c)   # 20*12*2: kare 5 -> latent 2 (uret.ps1 ile ayni)
+
+    def test_vt_max_init_kare(self):
+        """--init-img tavani 192; VT_MAX_INIT_KARE ezer, genel tavan VT_MAX_KARE yine gecerli, gecersiz deger yok sayilir, --end-img etkilenmez."""
+        with tempfile.TemporaryDirectory() as t:
+            img = Path(t) / "a.png"
+            img.write_bytes(b"x")
+            a = ("--kare", "396", "--init-img", posix(img), "--kuru")
+            kart = {"cc": "12.0", "vram": "8151"}
+            kod, c = self.kos(*a, **kart, ek={"VT_MAX_KARE": "396"})
+            self.assertEqual(kod, 1, c)
+            self.assertIn("[VT-E-KARE]", c)
+            self.assertIn("en fazla 192 kare", c)
+            kod, c = self.kos(*a, **kart, ek={"VT_MAX_KARE": "396", "VT_MAX_INIT_KARE": "396"})
+            self.assertEqual(kod, 0, c)
+            self.assertIn("KURU: kare=396 ", c)
+            kod, c = self.kos(*a, **kart, ek={"VT_MAX_INIT_KARE": "396"})   # genel tavan 209
+            self.assertEqual(kod, 1, c)
+            self.assertIn("209 degerinden buyuk", c)
+            kod, c = self.kos(*a, **kart, ek={"VT_MAX_KARE": "396", "VT_MAX_INIT_KARE": "abc"})
+            self.assertEqual(kod, 1, c)
+            self.assertIn("VT_MAX_INIT_KARE='abc' pozitif tam sayi degil", c)
+            kod, c = self.kos("--init-img", posix(img), "--kuru", **kart, ek={"VT_MAX_INIT_KARE": "396"})   # varsayilan kare degismez
+            self.assertEqual(kod, 0, c)
+            self.assertIn("KURU: kare=192 ", c)
+            kod, c = self.kos("--kare", "209", "--end-img", posix(img), "--kuru", **kart, ek={"VT_MAX_INIT_KARE": "396"})
+            self.assertEqual(kod, 1, c)
+            self.assertIn("--end-img ile en fazla 192", c)
 
     def test_eksik_deger_ve_bilinmeyen(self):
         r = sh([SC / "uret.sh", "--kare"])
