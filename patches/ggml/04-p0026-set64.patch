@@ -1,0 +1,115 @@
+From 2c1731b4fd5c53947b81f8e6f88766cf2312f933 Mon Sep 17 00:00:00 2001
+From: VideoTurko <noreply@example.invalid>
+Date: Mon, 7 Dec 2026 04:24:56 +0000
+Subject: [PATCH] 0026: set64: GGML_OP_SET keeps 64-bit nb1, nb2, nb3 and
+ offset when a value reaches 1 GiB (legacy int32 layout below that)
+
+ggml_set_impl asserted offset < 1 GiB (GGML_ASSERT(offset < (1<<30))), which stops the DiT of very long clips (600 frames at 960x576). Now: if nb1, nb2, nb3 and offset are all below 1 GiB the op params are the legacy five int32 values, byte for byte as before; otherwise slot 5 holds the marker 0x36345453 and bytes 24..55 hold the four values as int64, and the assert is gone. The CPU (set_f32, set_i32) and CUDA (set.cu) readers use the int64 values only when the marker is present. ggml_acc_impl is not touched. Clips whose set ops stay below 1 GiB take exactly the old path; backends other than CPU and CUDA still read the int32 slots and so must not be used with 1 GiB set offsets.
+---
+ src/ggml-cpu/ops.cpp | 26 ++++++++++++++++++--------
+ src/ggml-cuda/set.cu | 13 +++++++++----
+ src/ggml.c           | 20 +++++++++++++++++---
+ 3 files changed, 44 insertions(+), 15 deletions(-)
+
+diff --git a/src/ggml-cpu/ops.cpp b/src/ggml-cpu/ops.cpp
+index f49f72d..f896b2b 100644
+--- a/src/ggml-cpu/ops.cpp
++++ b/src/ggml-cpu/ops.cpp
+@@ -5115,10 +5115,15 @@ static void ggml_compute_forward_set_f32(
+ 
+     // view src0 and dst with these strides and data offset inbytes during set
+     // nb0 is implicitly element_size because src0 and dst are contiguous
+-    size_t nb1     = ((int32_t *) dst->op_params)[0];
+-    size_t nb2     = ((int32_t *) dst->op_params)[1];
+-    size_t nb3     = ((int32_t *) dst->op_params)[2];
+-    size_t offset  = ((int32_t *) dst->op_params)[3];
++    int64_t set_wide[4] = { (int64_t) ((int32_t *) dst->op_params)[0], (int64_t) ((int32_t *) dst->op_params)[1],
++                            (int64_t) ((int32_t *) dst->op_params)[2], (int64_t) ((int32_t *) dst->op_params)[3] };
++    if (((int32_t *) dst->op_params)[5] == 0x36345453) {  // 0026 set64 marker: 64-bit values at bytes 24..55
++        memcpy(set_wide, (const char *) dst->op_params + 24, sizeof(set_wide));
++    }
++    size_t nb1     = (size_t) set_wide[0];
++    size_t nb2     = (size_t) set_wide[1];
++    size_t nb3     = (size_t) set_wide[2];
++    size_t offset  = (size_t) set_wide[3];
+     bool   inplace = (bool) ((int32_t *) dst->op_params)[4];
+ 
+     if (!inplace) {
+@@ -5186,10 +5191,15 @@ static void ggml_compute_forward_set_i32(
+ 
+     // view src0 and dst with these strides and data offset inbytes during set
+     // nb0 is implicitly element_size because src0 and dst are contiguous
+-    size_t nb1     = ((int32_t *) dst->op_params)[0];
+-    size_t nb2     = ((int32_t *) dst->op_params)[1];
+-    size_t nb3     = ((int32_t *) dst->op_params)[2];
+-    size_t offset  = ((int32_t *) dst->op_params)[3];
++    int64_t set_wide[4] = { (int64_t) ((int32_t *) dst->op_params)[0], (int64_t) ((int32_t *) dst->op_params)[1],
++                            (int64_t) ((int32_t *) dst->op_params)[2], (int64_t) ((int32_t *) dst->op_params)[3] };
++    if (((int32_t *) dst->op_params)[5] == 0x36345453) {  // 0026 set64 marker: 64-bit values at bytes 24..55
++        memcpy(set_wide, (const char *) dst->op_params + 24, sizeof(set_wide));
++    }
++    size_t nb1     = (size_t) set_wide[0];
++    size_t nb2     = (size_t) set_wide[1];
++    size_t nb3     = (size_t) set_wide[2];
++    size_t offset  = (size_t) set_wide[3];
+     bool   inplace = (bool) ((int32_t *) dst->op_params)[4];
+ 
+     if (!inplace) {
+diff --git a/src/ggml-cuda/set.cu b/src/ggml-cuda/set.cu
+index 04bfe07..8a63dbf 100644
+--- a/src/ggml-cuda/set.cu
++++ b/src/ggml-cuda/set.cu
+@@ -13,10 +13,15 @@ void ggml_cuda_op_set(ggml_backend_cuda_context & ctx, ggml_tensor * dst) {
+     GGML_ASSERT(ggml_is_contiguous(src0));
+     GGML_ASSERT(ggml_is_contiguous(src1));
+ 
+-    const size_t nb1    = ((int32_t *) dst->op_params)[0];
+-    const size_t nb2    = ((int32_t *) dst->op_params)[1];
+-    const size_t nb3    = ((int32_t *) dst->op_params)[2];
+-    const size_t offset = ((int32_t *) dst->op_params)[3];
++    int64_t set_wide[4] = { (int64_t) ((int32_t *) dst->op_params)[0], (int64_t) ((int32_t *) dst->op_params)[1],
++                            (int64_t) ((int32_t *) dst->op_params)[2], (int64_t) ((int32_t *) dst->op_params)[3] };
++    if (((int32_t *) dst->op_params)[5] == 0x36345453) {  // 0026 set64 marker: 64-bit values at bytes 24..55
++        memcpy(set_wide, (const char *) dst->op_params + 24, sizeof(set_wide));
++    }
++    const size_t nb1    = (size_t) set_wide[0];
++    const size_t nb2    = (size_t) set_wide[1];
++    const size_t nb3    = (size_t) set_wide[2];
++    const size_t offset = (size_t) set_wide[3];
+     const bool   inplace= (bool)     ((int32_t *) dst->op_params)[4];
+ 
+     if (!inplace) {
+diff --git a/src/ggml.c b/src/ggml.c
+index 00936d4..5a238f9 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -3552,9 +3552,23 @@ static struct ggml_tensor * ggml_set_impl(
+     // make a view of the destination
+     struct ggml_tensor * result = inplace ? ggml_view_tensor(ctx, a) : ggml_dup_tensor(ctx, a);
+ 
+-    GGML_ASSERT(offset < (size_t)(1 << 30));
+-    int32_t params[] = { nb1, nb2, nb3, offset, inplace ? 1 : 0 };
+-    ggml_set_op_params(result, params, sizeof(params));
++    // 0026 set64: below 1 GiB the op params are the legacy five int32 values, byte for byte as before.
++    // From 1 GiB up, slot 5 holds the marker 0x36345453 and bytes 24..55 hold nb1, nb2, nb3, offset as int64.
++    if (nb1 < (size_t)(1 << 30) && nb2 < (size_t)(1 << 30) && nb3 < (size_t)(1 << 30) && offset < (size_t)(1 << 30)) {
++        int32_t params[] = { nb1, nb2, nb3, offset, inplace ? 1 : 0 };
++        ggml_set_op_params(result, params, sizeof(params));
++    } else {
++        int32_t params[16] = { 0 };
++        params[0] = (int32_t) nb1;
++        params[1] = (int32_t) nb2;
++        params[2] = (int32_t) nb3;
++        params[3] = (int32_t) offset;
++        params[4] = inplace ? 1 : 0;
++        params[5] = 0x36345453;
++        const int64_t wide[4] = { (int64_t) nb1, (int64_t) nb2, (int64_t) nb3, (int64_t) offset };
++        memcpy((char *) params + 24, wide, sizeof(wide));
++        ggml_set_op_params(result, params, sizeof(params));
++    }
+ 
+     result->op     = GGML_OP_SET;
+     result->src[0] = a;
+-- 
+2.51.0.windows.2
+

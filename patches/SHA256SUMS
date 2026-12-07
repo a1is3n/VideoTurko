@@ -3,6 +3,7 @@
 2a6e053e8dff4fca8dbb74a4f002c71f47572c08759ad5e8ceac764155ea2c0f  patches/ggml/01-ggml-taban.patch
 1978f9b711bab55658b666c01f538f4abef4831f717aa370d1fa9783ce8c35d6  patches/ggml/02-p0005-optime-file.patch
 e5f8d84f5cbd42da82b9c61f35b77b6a220c41671631580351cd9da0b4c9ab2e  patches/ggml/03-p0005-optime-fix.patch
+f5a5fccd6b282ced21a8e213839c83836b74dd60a17a61a035bf698befc82dd4  patches/ggml/04-p0026-set64.patch
 8edf839e7dcd2b1876cfe3d84f7e50c414dc72ff98c3b110b7fdfbda62166ca1  patches/sdcpp/01-taban-hiz-yamalari.patch
 5b8c611f07cf84be0a34edf54da8ecd1575b69e3d89c8882dd44251ebcbe9377  patches/sdcpp/02-p0001-video-latent-save-load.patch
 0e8f8cfcf1290349161d7f5c690d59af65eeeaaf2e0fbd141a33be2a8da77ba1  patches/sdcpp/03-p0002-pr2369-h3-vae-encode.patch
@@ -27,3 +28,4 @@ ce6766468d2526f22830fbb4c490814006841e334b0ad63dd266a117e6196b0c  patches/sdcpp/
 233c73aa215a4b2ec6a9ae3aad2d16fbf9027da3c2e07e55cd9325e079b2aad7  patches/sdcpp/22-p0021-attn-head-qkv.patch
 4d7d5256192519468f5faa9cf44240f7a36f9bb5021aa55b12e24df26c7d02b8  patches/sdcpp/24-p0023-vram-short-ok.patch
 33495a25e88884acda0d4a7dc58e330cf7ef2a53f5e9ec6ba19cdd418e1976d0  patches/sdcpp/25-p0024-vae-block-split.patch
+6471b72ea89dc728dc8d7139f1f313d6799116bfce0dd7108bcf40c2a4b23407  patches/sdcpp/26-p0025-vae-graph-size.patch

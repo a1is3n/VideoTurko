@@ -1,0 +1,96 @@
+From 5a5f1e346c09660ed7609d72859861fda8366e8f Mon Sep 17 00:00:00 2001
+From: VideoTurko <noreply@example.invalid>
+Date: Mon, 7 Dec 2026 04:01:12 +0000
+Subject: [PATCH] 0025: SD_VAE_GRAPH_SIZE and SD_DIT_GRAPH_SIZE: larger VAE and
+ DiT graphs and compute pool for clips over about 20 s (default off)
+
+The VAE decode graph holds at most 262144 nodes (H3_VIDEO_VAE_GRAPH_SIZE) and the DiT graph 131072 (H3_GRAPH_SIZE); a 600-frame (25 s) clip reached GGML_ASSERT(n_nodes < size) in ggml.c in the VAE, and in the DiT once the 1 GiB set limit was lifted (ggml patch 0004). SD_VAE_GRAPH_SIZE=<n> and SD_DIT_GRAPH_SIZE=<n> (131072..4194304) set the graph sizes (the DiT size never goes below the stock value) and grow the compute-context tensor pool to max(327680, n) slots plus the graph object. Unset, empty or out of range = stock sizes. Only sizes change; no op, shape or order.
+---
+ src/core/ggml_runner.cpp           | 10 +++++++++-
+ src/core/ggml_runner.h             | 14 ++++++++++++++
+ src/model/diffusion/minimax_h3.hpp |  2 +-
+ src/model/vae/minimax_h3_vae.hpp   |  2 +-
+ 4 files changed, 25 insertions(+), 3 deletions(-)
+
+diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
+index 7a27811..35a8d38 100644
+--- a/src/core/ggml_runner.cpp
++++ b/src/core/ggml_runner.cpp
+@@ -32,7 +32,15 @@ void GGMLRunner::free_params_ctx() {
+ 
+ void GGMLRunner::alloc_compute_ctx() {
+     ggml_init_params params;
+-    params.mem_size = static_cast<size_t>(ggml_tensor_overhead() * MAX_GRAPH_SIZE + ggml_graph_overhead());
++    size_t pool_slots = MAX_GRAPH_SIZE;
++    size_t pool_extra = 0;
++    for (const size_t big : {sd_vae_graph_size_env(), sd_dit_graph_size_env()}) {
++        if (big != 0) {
++            pool_slots = std::max<size_t>(pool_slots, big);
++            pool_extra += ggml_graph_overhead_custom(big, false);
++        }
++    }
++    params.mem_size = static_cast<size_t>(ggml_tensor_overhead() * pool_slots + ggml_graph_overhead() + pool_extra);
+     if (compute_ctx_buffer_ == nullptr) {
+         const size_t count = (params.mem_size + sizeof(std::max_align_t) - 1) / sizeof(std::max_align_t);
+         compute_ctx_buffer_.reset(new std::max_align_t[count]);
+diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
+index 9524824..1eb9f3f 100644
+--- a/src/core/ggml_runner.h
++++ b/src/core/ggml_runner.h
+@@ -2,6 +2,7 @@
+ #define __SD_CORE_GGML_RUNNER_H__
+ 
+ #include <cstddef>
++#include <cstdlib>
+ #include <functional>
+ #include <map>
+ #include <memory>
+@@ -21,6 +22,19 @@
+ #define MAX_PARAMS_TENSOR_NUM 32768
+ #define MAX_GRAPH_SIZE 327680
+ 
++// Opt-in (0025): SD_VAE_GRAPH_SIZE=<n> raises the VAE decode graph size, SD_DIT_GRAPH_SIZE=<n> the DiT graph size, and either one
++// grows the compute-context pool (tensor slots to max(MAX_GRAPH_SIZE, n) plus the graph object). 0 = unset or out of range (stock sizes).
++inline size_t sd_graph_size_env(const char* name) {
++    const char* e = std::getenv(name);
++    if (e == nullptr || *e == 0) return 0;
++    char* end = nullptr;
++    unsigned long long v = std::strtoull(e, &end, 10);
++    if (end == e || *end != 0 || v < 131072ULL || v > 4194304ULL) return 0;
++    return static_cast<size_t>(v);
++}
++inline size_t sd_vae_graph_size_env() { return sd_graph_size_env("SD_VAE_GRAPH_SIZE"); }
++inline size_t sd_dit_graph_size_env() { return sd_graph_size_env("SD_DIT_GRAPH_SIZE"); }
++
+ struct GGMLRunnerContext;
+ 
+ struct WeightAdapter {
+diff --git a/src/model/diffusion/minimax_h3.hpp b/src/model/diffusion/minimax_h3.hpp
+index 903631b..958d37b 100644
+--- a/src/model/diffusion/minimax_h3.hpp
++++ b/src/model/diffusion/minimax_h3.hpp
+@@ -1871,7 +1871,7 @@ namespace MiniMaxH3 {
+                 }
+             }
+ 
+-            auto graph      = new_graph_custom(H3_GRAPH_SIZE);
++            auto graph      = new_graph_custom(sd_dit_graph_size_env() ? std::max<size_t>(sd_dit_graph_size_env(), static_cast<size_t>(H3_GRAPH_SIZE)) : static_cast<size_t>(H3_GRAPH_SIZE));
+             auto runner_ctx = get_context(graph);
+             auto output     = model.forward(&runner_ctx,
+                                             video,
+diff --git a/src/model/vae/minimax_h3_vae.hpp b/src/model/vae/minimax_h3_vae.hpp
+index c4589a9..4f2dc8c 100644
+--- a/src/model/vae/minimax_h3_vae.hpp
++++ b/src/model/vae/minimax_h3_vae.hpp
+@@ -1091,7 +1091,7 @@ namespace MiniMaxH3VAE {
+                 auto value       = make_input(input);
+                 auto mean        = make_input(pixel_mean);
+                 auto std         = make_input(pixel_std);
+-                auto graph       = new_graph_custom(H3_VIDEO_VAE_GRAPH_SIZE);
++                auto graph       = new_graph_custom(sd_vae_graph_size_env() ? sd_vae_graph_size_env() : static_cast<size_t>(H3_VIDEO_VAE_GRAPH_SIZE));
+                 auto runner_ctx  = get_context(graph);
+                 ggml_tensor* out = nullptr;
+                 if (decode_graph) {
+-- 
+2.51.0.windows.2
+

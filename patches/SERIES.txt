@@ -3,6 +3,7 @@
 ggml/01-ggml-taban.patch
 ggml/02-p0005-optime-file.patch
 ggml/03-p0005-optime-fix.patch
+ggml/04-p0026-set64.patch
 # stable-diffusion.cpp, in this order (git am):
 sdcpp/01-taban-hiz-yamalari.patch
 sdcpp/02-p0001-video-latent-save-load.patch
@@ -28,3 +29,4 @@ sdcpp/21-p0020-lazy-destination.patch
 sdcpp/22-p0021-attn-head-qkv.patch
 sdcpp/24-p0023-vram-short-ok.patch
 sdcpp/25-p0024-vae-block-split.patch
+sdcpp/26-p0025-vae-graph-size.patch
