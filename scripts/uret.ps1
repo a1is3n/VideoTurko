@@ -245,6 +245,14 @@ if ($ProfilAd -and $IkiAsama) {
     Write-Output ("bilgi: -Profil {0}: {1}x{2}, {3} kare ({4} sn), iki asama; asama 1 +{5}, asama 2 +{6}; sure {7}. GTX 1050 Ti 4 GB'ta olculen hucredir; bellek payi dar (tek haneli MB): kartta baska surec yer tutuyorsa sigmayabilir, o zaman profilsiz kosun. Varsayilan 640x384 x {8} degismedi." -f $ProfilAd, $W, $H, $Kare, ([Math]::Round($Kare / 24.0, 1).ToString($Inv)), (($ProfilEnv1.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' '), (($ProfilEnv2.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' '), $ProfilSure, $KareSabit)
     if ($ProfilBellekDar) { Write-Output 'bilgi: uzun260 bellege yakin calisir (VRAM tepe 3861-3903 / 4096 MiB, paylasimli bellek artisi 28 ile 61 MiB, sinir +68; uc tam kosu, iki sahne). Istem ~2000 karaktere kadar olculdu (tam kosuda 1403, kapi okumasiyla 2009); 2527 karakterde paylasimli bellek siniri asildi. Bayraksiz referans yok (cikti tekrarlanabilir, surum-esit degil). Kartta baska GPU programi varsa kapatin; sigmazsa 209 kare. Yama 0023 yalniz bu hucre icin kabul edildi.' }
 }
+# 379 kareden uzun klip (15,8 sn ustu; yalniz VT_MAX_KARE ile ulasilir): motorun DiT ve VAE graf sinirlari (131072 / 262144 dugum) yetmez; patch 0025 bayraklari
+# kendiliginden acilir (iki surec de okur). Kullanici bayragi kendisi verdiyse dokunulmaz. 379 ve alti: betik bayrak eklemez (stok sinirlara sigip sigmadigi olculmedi, tasarsa assert gurultulu durur). Olcum: docs/YAMALAR.md 0025/0026.
+if ($Kare -gt 379 -and -not $MotorStock) {
+    $GrafEk = [ordered]@{ 'SD_DIT_GRAPH_SIZE' = '655360'; 'SD_VAE_GRAPH_SIZE' = '786432' }
+    $GrafAcik = @()
+    foreach ($gk in $GrafEk.Keys) { if (-not [Environment]::GetEnvironmentVariable($gk)) { $Env1[$gk] = $GrafEk[$gk]; if ($IkiAsama) { $Env2[$gk] = $GrafEk[$gk] }; $GrafAcik += ('{0}={1}' -f $gk, $GrafEk[$gk]) } }
+    if ($GrafAcik.Count -gt 0) { Write-Output ('bilgi: {0} kare (379 ustu): motor graf sinirlari otomatik genisletildi ({1}); gerektirir: ggml yamasi 0026 + sdcpp 0025 iceren motor; repo yamalarindan derlenmis motor (docs/YAMALAR.md)' -f $Kare, ($GrafAcik -join ' ')) }
+}
 # cuBLAS f32: compute capability >= 7.0 ve kullanici ayarlamadiysa (sm89'da fp16 >=141 karede tasiyor: siyah video, issue #1). 6.1 (1050 Ti) ve okunamayan cc: dokunulmaz.
 $EkEnvU = Kart-Ek-Env $SinifU   # kart_tablosu.json: cc >= 7.0 siniflarinda GGML_CUDA_CUBLAS_COMPUTE_TYPE=f32; kullanici kendisi ayarladiysa dokunulmaz
 foreach ($ek in $EkEnvU.Keys) { if (-not [Environment]::GetEnvironmentVariable($ek)) { $Env1[$ek] = $EkEnvU[$ek]; $Env2[$ek] = $EkEnvU[$ek] } }

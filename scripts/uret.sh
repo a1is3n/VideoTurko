@@ -212,6 +212,16 @@ else
   ENV1=(SD_VAE_NO_TILING_FALLBACK=1)
   ENV2=()
 fi
+# 379 kareden uzun klip (15,8 sn ustu; yalniz VT_MAX_KARE ile ulasilir): motorun DiT ve VAE graf sinirlari yetmez; patch 0025 bayraklari kendiliginden acilir
+# (iki surec de okur). Kullanici bayragi kendisi verdiyse dokunulmaz. 379 ve alti: betik bayrak eklemez (stok sinirlara sigip sigmadigi olculmedi, tasarsa assert gurultulu durur). Olcum: docs/YAMALAR.md 0025/0026.
+if [[ "$KARE" -gt 379 ]]; then
+  GRAF_ACIK=()
+  for gk in SD_DIT_GRAPH_SIZE=655360 SD_VAE_GRAPH_SIZE=786432; do
+    gn="${gk%%=*}"
+    if [[ -z "${!gn:-}" ]]; then ENV1+=("$gk"); [[ "$IKI_ASAMA" -eq 1 ]] && ENV2+=("$gk"); GRAF_ACIK+=("$gk"); fi
+  done
+  [[ ${#GRAF_ACIK[@]} -gt 0 ]] && echo "bilgi: $KARE kare (379 ustu): motor graf sinirlari otomatik genisletildi (${GRAF_ACIK[*]}); gerektirir: ggml yamasi 0026 + sdcpp 0025 iceren motor (repo yamalarindan derlenmis; docs/YAMALAR.md)"
+fi
 # cuBLAS f32: compute capability >= 7.0 ve kullanici ayarlamadiysa (sm89'da fp16 >=141 karede tasar: siyah video, issue #1). 6.1 ve okunamayan cc: dokunulmaz.
 # (Windows'ta bu kural scripts/kart_tablosu.json'dan okunur; sonuc ayni: cc >= 7.0 siniflari.)
 F32=0
